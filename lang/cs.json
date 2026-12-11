@@ -1,0 +1,5 @@
+{
+    "The provided two factor authentication code was invalid.": "Ověřovací kód není platný.",
+    "The provided two factor recovery code was invalid.": "Obnovovací kód není platný.",
+    "The provided password was incorrect.": "Zadané heslo není správné."
+}

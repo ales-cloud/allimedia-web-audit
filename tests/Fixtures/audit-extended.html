@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="cs"><head>
+<title>Stejny titulek analyzovanych testovacich stranek</title>
+<meta name="description" content="Stejny popis z lokalniho testovaciho webu, ktery slouzi k overeni duplicit ve skutecne analyzovanem vzorku.">
+<meta name="robots" content="index,follow,noindex">
+<meta name="generator" content="WordPress 6.9.1">
+<meta property="og:title" content="Test">
+<meta property="og:description" content="Popis">
+<meta property="og:image" content="/good.png">
+<meta property="og:url" content="https://example.com/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="/">
+<link rel="alternate" hreflang="cs-CZ" href="https://example.com/">
+<link rel="alternate" hreflang="en-GB" href="https://example.com/redirect">
+<link rel="alternate" hreflang="x-default" href="https://example.com/">
+<link rel="alternate" hreflang="fr" href="https://outside.example.org/fr">
+<script src="/wp-content/plugins/woocommerce/assets/cart.js"></script>
+<script type="application/ld+json" class="yoast-schema-graph">{}</script>
+</head><body><h1>Test</h1>
+<a href="/redirect">English</a><a href="/redirect#section">English again</a>
+<a href="/noindex"></a><a href="/missing">Zde</a><a href="#">Prazdny</a><a>Bez cile</a>
+<a href="https://outside.example.org/">Externi</a>
+<img src="/good.png" width="100" height="100">
+<img src="/bad.jpg" alt="IMG_1234" loading="lazy">
+<img src="/good.png" alt="" role="presentation" width="100" height="100">
+<img src="/good.png" alt="Opakovany popis"><img src="/bad.jpg" alt="Opakovany popis">
+<img src="https://outside.example.org/other.png" alt="Vnejsi">
+</body></html>

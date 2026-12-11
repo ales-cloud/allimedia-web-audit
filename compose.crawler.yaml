@@ -1,0 +1,67 @@
+# Volitelná lokální infrastruktura; bez tohoto souboru crawler vůbec nevznikne.
+services:
+  app:
+    environment:
+      AUDIT_CRAWLER_ENABLED: ${AUDIT_CRAWLER_ENABLED:-false}
+      INTERNAL_AUDITS_ENABLED: ${INTERNAL_AUDITS_ENABLED:-false}
+    volumes:
+      - crawler_socket:/run/crawler:ro
+    depends_on:
+      crawler:
+        condition: service_healthy
+
+  queue:
+    environment:
+      AUDIT_CRAWLER_ENABLED: ${AUDIT_CRAWLER_ENABLED:-false}
+      INTERNAL_AUDITS_ENABLED: ${INTERNAL_AUDITS_ENABLED:-false}
+    volumes:
+      - crawler_socket:/run/crawler:ro
+    depends_on:
+      crawler:
+        condition: service_healthy
+
+  crawler:
+    profiles: [crawler]
+    image: allimedia-audit-crawler:local
+    build:
+      context: .
+      dockerfile: docker/crawler/Dockerfile
+      target: runtime
+    environment:
+      AUDIT_CRAWLER_ENABLED: ${AUDIT_CRAWLER_ENABLED:-false}
+      PROTECTED_AUDIT_DOMAINS: ${PROTECTED_AUDIT_DOMAINS:-allimedia.cz}
+      CRAWLER_USER_AGENT: ${CRAWLER_USER_AGENT:-AllimediaWebAudit}
+      CRAWLER_DNS_IP: 1.1.1.1
+      CRAWLER_MAX_REDIRECTS: ${CRAWLER_MAX_REDIRECTS:-5}
+      CRAWLER_CONNECT_TIMEOUT_MS: ${CRAWLER_CONNECT_TIMEOUT_MS:-3000}
+      CRAWLER_REQUEST_TIMEOUT_MS: ${CRAWLER_REQUEST_TIMEOUT_MS:-10000}
+      CRAWLER_JOB_TIMEOUT_SECONDS: ${CRAWLER_JOB_TIMEOUT_SECONDS:-60}
+      CRAWLER_MAX_BODY_BYTES: ${CRAWLER_MAX_BODY_BYTES:-1048576}
+      CRAWLER_MAX_ATTEMPTS: ${CRAWLER_MAX_ATTEMPTS:-1}
+      CRAWLER_REQUESTS_PER_SERVER_MINUTE: ${CRAWLER_REQUESTS_PER_SERVER_MINUTE:-20}
+    networks: [crawler_egress]
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    volumes:
+      - crawler_socket:/run/crawler
+      - ./docker/crawler/resolv.conf:/etc/resolv.conf:ro
+    cap_drop: [ALL]
+    # Pouze start firewallu a nevratné shození UID/capabilities, ne oprávnění PHP workeru.
+    cap_add: [NET_ADMIN, SETUID, SETGID, SETPCAP]
+    security_opt: [no-new-privileges:true]
+    init: true
+    mem_limit: 192m
+    cpus: 0.5
+    pids_limit: 32
+    healthcheck:
+      test: [CMD, setpriv, --reuid=1000, --regid=1000, --clear-groups, php, /worker/runtime/health.php]
+      interval: 15s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
+
+networks:
+  crawler_egress: {}
+
+volumes:
+  crawler_socket:

@@ -1,0 +1,68 @@
+# Stejné firewally a network-none renderer, pouze lokální sítě bez internetové trasy.
+services:
+  wordpress:
+    environment:
+      MANUAL_LIVE_TEST: "1"
+  cli:
+    environment:
+      MANUAL_LIVE_TEST: "1"
+  ui:
+    environment:
+      MANUAL_LIVE_TEST: "1"
+  local:
+    environment: &live
+      MANUAL_LIVE_TEST: "1"
+      REDIS_DB: 15
+      REDIS_CACHE_DB: 15
+      QUEUE_CONNECTION: redis
+      CACHE_STORE: redis
+    volumes: &sockets
+      - socket:/run/crawler:ro
+      - browser_socket:/run/browser:ro
+  audit-consumer:
+    extends:
+      file: compose.manual-test.yaml
+      service: local
+    profiles: []
+    environment: *live
+    volumes: *sockets
+    entrypoint: [php, tests/Integration/Manual/consumer.php]
+    command: [audits]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+  browser-consumer:
+    extends:
+      file: compose.manual-test.yaml
+      service: local
+    profiles: []
+    environment: *live
+    volumes: *sockets
+    entrypoint: [php, tests/Integration/Manual/consumer.php]
+    command: ["browser-priority,browser"]
+    mem_limit: 256m
+    cpus: 0.25
+    pids_limit: 64
+  pdf-consumer:
+    extends:
+      file: compose.manual-test.yaml
+      service: local
+    profiles: []
+    environment: *live
+    entrypoint: [php, tests/Integration/Manual/consumer.php]
+    command: [reports]
+    mem_limit: 256m
+    cpus: 0.25
+    pids_limit: 64
+  browser:
+    extends:
+      file: compose.browser.yaml
+      service: browser
+    profiles: []
+  crawler:
+    environment:
+      BROWSER_RESOURCE_BROKER_ENABLED: "true"
+      CRAWLER_MAX_BODY_BYTES: 65536
+      CRAWLER_REQUEST_TIMEOUT_MS: 2000
+volumes:
+  browser_socket:

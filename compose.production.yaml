@@ -1,0 +1,155 @@
+# Samostatná konfigurace, nepřekrývá vývojové bind mounty.
+name: allimedia-web-audit-production
+
+x-runtime: &runtime
+  image: allimedia-audit-php:production
+  build:
+    context: .
+    dockerfile: ${RUNTIME_DOCKERFILE:-docker/php/Dockerfile}
+    target: ${PHP_BUILD_TARGET:-production}
+  env_file: .env.production
+  environment:
+    APP_ENV: production
+    APP_DEBUG: "false"
+    SESSION_SECURE_COOKIE: "true"
+    PUBLIC_AUDITS_ENABLED: "false"
+    BROWSER_WORKER_ENABLED: "false"
+    AUDIT_CRAWLER_ENABLED: "false"
+    INTERNAL_AUDITS_ENABLED: "false"
+    AUDIT_FIXTURES_ENABLED: "false"
+    REDIS_PASSWORD_FILE: /run/secrets/redis_password
+    LEADS_LEDGER_REQUIRED: "true"
+    LEADS_INTEGRATION_ENABLED: "false"
+    LEADS_INTEGRATION_LEGAL_APPROVED: "false"
+    MAIL_MAILER: array
+    AI_API_ENABLED: "false"
+    PAGESPEED_ENABLED: "false"
+  secrets: [redis_password]
+  read_only: true
+  tmpfs: [/tmp, /var/www/html/bootstrap/cache:uid=1000,gid=1000,mode=0770]
+  volumes:
+    - ${APP_STORAGE_PATH:-appstorage}:/var/www/html/storage
+  init: true
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  mem_limit: 512m
+  cpus: 1.0
+  pids_limit: 128
+  networks: [backend]
+
+services:
+  nginx:
+    image: allimedia-audit-nginx:production
+    build:
+      context: .
+      dockerfile: ${RUNTIME_DOCKERFILE:-docker/php/Dockerfile}
+      target: ${NGINX_BUILD_TARGET:-web-production}
+    ports: ["127.0.0.1:${APP_PORT:-8081}:8080"]
+    depends_on:
+      app: {condition: service_healthy}
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/healthz]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [edge, frontend]
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 64
+
+  app:
+    <<: *runtime
+    networks: [frontend, backend]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: [CMD-SHELL, "SCRIPT_NAME=/ping SCRIPT_FILENAME=/ping REQUEST_METHOD=GET cgi-fcgi -bind -connect 127.0.0.1:9000 | grep -q pong"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  queue:
+    <<: *runtime
+    command: php artisan horizon
+    depends_on:
+      app: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, php, artisan, horizon:status]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  scheduler:
+    <<: *runtime
+    command: php artisan schedule:work --no-interaction
+    depends_on:
+      app: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, php, artisan, app:scheduler-health]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+
+  postgres:
+    image: postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    user: postgres
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:?Nastav DB_DATABASE}
+      POSTGRES_USER: ${DB_USERNAME:?Nastav DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Nastav DB_PASSWORD}
+    volumes: ["${PG_STORAGE_PATH:-pgdata}:/var/lib/postgresql/data"]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 128
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+
+  redis:
+    image: redis:7.4-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+    user: "999:1000"
+    command: [sh, /opt/start.sh]
+    volumes: ["${REDIS_STORAGE_PATH:-redisdata}:/data", "./docker/redis/start.sh:/opt/start.sh:ro"]
+    secrets: [redis_password]
+    read_only: true
+    tmpfs: [/tmp:uid=999,gid=1000,mode=0700]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: 384m
+    cpus: 0.5
+    pids_limit: 32
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [backend]
+
+networks:
+  edge:
+  frontend: {internal: true}
+  backend: {internal: true}
+
+volumes:
+  pgdata:
+  redisdata:
+  appstorage:
+
+secrets:
+  redis_password:
+    file: ${REDIS_SECRET_PATH:-.secrets/redis-password}

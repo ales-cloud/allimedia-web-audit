@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="cs"><head><title>Lokální AEO fixture</title></head><body>
+<main><h1>Lokální produkt</h1><p>Úvodní popis ověřované položky.</p><h2>Jak produkt použít?</h2><p>Postup zahrnuje tři konkrétní kroky.</p><dl><dt>Definice</dt><dd>Vysvětlení pojmu.</dd></dl><ul><li>Položka</li></ul><table><caption>Parametry</caption><tr><th scope="row">Hmotnost</th><td>1 kg</td></tr></table></main>
+<nav><a href="/kontakt">Kontakt</a><a href="/o-nas">O nás</a><a href="/legal-notice">Provozovatel</a><a href="/author">Author profile</a><a href="/sources">Odborné zdroje</a><a href="/case-study">Case study</a><a href="mailto:fixture@example.test">E-mail</a><a href="tel:+420123456789">Telefon</a></nav>
+<time datetime="2026-10-09">9. října 2026</time>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[
+{"@type":"Organization","@id":"#org","name":"Testovací organizace","url":"https://example.com/","email":"fixture@example.test","telephone":"+420123456789","sameAs":"https://external.example.org/profile"},
+{"@type":"Person","@id":"#person","name":"Testovací autor"},
+{"@type":"LocalBusiness","@id":"#local","name":"Provozovna","address":"Pouze test"},
+{"@type":"WebSite","@id":"#site","name":"Web","url":"https://example.com/","publisher":{"@id":"#org"}},
+{"@type":"WebPage","@id":"#page","name":"Stránka","url":"https://example.com/","isPartOf":{"@id":"#site"},"mainEntity":{"@id":"#product"}},
+{"@type":"Article","@id":"#article","headline":"Článek","author":{"@id":"#person"},"publisher":{"@id":"#org"},"datePublished":"2026-10-08","dateModified":"2026-10-09","mainEntityOfPage":{"@id":"#page"},"about":{"@id":"#product"}},
+{"@type":"Product","@id":"#product","name":"Lokální produkt","description":"Testovací popis","brand":"Test","sku":"FIX-1","gtin13":"1234567890123","image":"https://example.com/image.png","review":{"@type":"Review","reviewBody":"Pouze fixture"},"offers":{"@type":"Offer","price":"100","priceCurrency":"CZK","availability":"https://schema.org/InStock"}},
+{"@type":"Service","@id":"#service","name":"Služba","provider":{"@id":"#org"}},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Úvod"}]},
+{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Co obsahuje balení?","acceptedAnswer":{"@type":"Answer","text":"Jednu testovací položku."}}]}
+]}</script></body></html>

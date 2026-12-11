@@ -1,0 +1,17 @@
+# Explicitní lokální opt-in. Původní produkční infrastruktura ani veřejné endpointy se nemění.
+services:
+  app:
+    environment: &manual
+      AUDIT_OPERATION_MODE: manual
+      MANUAL_AUDITS_ENABLED: ${MANUAL_AUDITS_ENABLED:-false}
+      MANUAL_BROWSER_ENABLED: ${MANUAL_BROWSER_ENABLED:-false}
+      AUDIT_CRAWLER_ENABLED: ${MANUAL_AUDITS_ENABLED:-false}
+      INTERNAL_AUDITS_ENABLED: ${MANUAL_AUDITS_ENABLED:-false}
+  queue:
+    environment: *manual
+  browser-queue:
+    environment: *manual
+  crawler:
+    environment:
+      AUDIT_CRAWLER_ENABLED: ${MANUAL_AUDITS_ENABLED:-false}
+      BROWSER_RESOURCE_BROKER_ENABLED: ${MANUAL_BROWSER_ENABLED:-false}

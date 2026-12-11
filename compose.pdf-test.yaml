@@ -1,0 +1,37 @@
+services:
+  pdf:
+    extends:
+      file: compose.pdf.yaml
+      service: pdf
+    profiles: []
+  driver:
+    build:
+      context: .
+      dockerfile: docker/pdf-test/Dockerfile
+    image: allimedia-audit-pdf-tests:dev
+    user: "1000:1000"
+    working_dir: /var/www/html
+    env_file: .env
+    environment:
+      APP_ENV: testing
+      DB_DATABASE: allimedia_audit_test
+      PDF_REPORTS_ENABLED: "true"
+      REDIS_PREFIX: allimedia_phase8_pdf_tests_
+      CACHE_PREFIX: allimedia_phase8_pdf_tests_
+    volumes:
+      - ./:/var/www/html
+      - pdf_socket:/run/pdf:ro
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    networks: [backend]
+    command: [php, tests/Integration/Pdf/run.php]
+  scheduler:
+    extends: driver
+    command: [php, artisan, schedule:work]
+networks:
+  backend:
+    external: true
+    name: allimedia-web-audit_backend
+volumes:
+  pdf_socket:

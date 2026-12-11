@@ -1,0 +1,45 @@
+services:
+  pdf:
+    extends:
+      file: compose.browser.yaml
+      service: browser
+    profiles: [pdf]
+    environment:
+      WORKER_ROLE: pdf
+    volumes:
+      - pdf_socket:/run/browser
+  app:
+    environment:
+      PDF_REPORTS_ENABLED: "true"
+    volumes:
+      - pdf_socket:/run/pdf:ro
+  pdf-queue:
+    profiles: [pdf]
+    image: allimedia-audit-php:dev
+    user: "1000:1000"
+    working_dir: /var/www/html
+    env_file: .env
+    environment:
+      PDF_REPORTS_ENABLED: "true"
+      PDF_QUEUE_CONSUMER: "true"
+    command: [php, artisan, queue:work, redis, --queue=reports, --sleep=1, --tries=1, --timeout=45, --max-time=3600, --max-jobs=100, --memory=192]
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    cpus: 0.25
+    pids_limit: 64
+    volumes:
+      - ./:/var/www/html
+      - pdf_socket:/run/pdf:ro
+    networks: [backend]
+    stop_grace_period: 50s
+    healthcheck:
+      test: [CMD, php, artisan, app:pdf-health]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+volumes:
+  pdf_socket:

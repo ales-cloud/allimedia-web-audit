@@ -1,0 +1,14 @@
+<!doctype html><html lang="cs"><head><meta charset="utf-8"><title>Lokální důkaz optimalizace PNG</title><style>body{margin:0}canvas{display:block}</style></head><body><main><h1>Řízený šum</h1><canvas width="1440" height="900" aria-label="Deterministický obrazový test"></canvas></main><script>
+const canvas = document.querySelector('canvas');
+const context = canvas.getContext('2d');
+const image = context.createImageData(1440, 900);
+let seed = 12345;
+for (let i = 0; i < image.data.length; i += 4) {
+  seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
+  image.data[i] = seed & 255;
+  image.data[i + 1] = (seed >>> 8) & 255;
+  image.data[i + 2] = (seed >>> 16) & 255;
+  image.data[i + 3] = 255;
+}
+context.putImageData(image, 0, 0);
+</script></body></html>

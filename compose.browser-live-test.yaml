@@ -1,0 +1,42 @@
+services:
+  browser:
+    extends:
+      file: compose.browser.yaml
+      service: browser
+    profiles: []
+  crawler:
+    environment:
+      BROWSER_RESOURCE_BROKER_ENABLED: "true"
+      CRAWLER_MAX_BODY_BYTES: 524288
+      CRAWLER_REQUEST_TIMEOUT_MS: 2000
+      CRAWLER_REQUESTS_PER_SERVER_MINUTE: 60
+  driver:
+    image: allimedia-audit-php:dev
+    user: "1000:1000"
+    working_dir: /var/www/html
+    env_file: .env
+    environment:
+      APP_ENV: testing
+      DB_DATABASE: allimedia_audit_test
+      REDIS_DB: 15
+      REDIS_CACHE_DB: 15
+      REDIS_PREFIX: ${BROWSER_TEST_PREFIX:?Spust přes scripts/test-browser-live.sh}
+      AUDIT_CRAWLER_ENABLED: "true"
+      INTERNAL_AUDITS_ENABLED: "true"
+    volumes:
+      - ./:/var/www/html
+      - socket:/run/crawler:ro
+      - browser_socket:/run/browser:ro
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [application, simulated_public, honeypot]
+    command: [php, tests/Integration/BrowserLive/run.php]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+networks:
+  application:
+    external: true
+    name: allimedia-web-audit_backend
+volumes:
+  browser_socket:

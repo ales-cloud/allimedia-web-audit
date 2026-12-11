@@ -1,0 +1,62 @@
+services:
+  app:
+    image: ${DEPLOY_RUNTIME_IMAGE:-allimedia-audit-php:dev}
+    user: "1000:1000"
+    working_dir: /var/www/html
+    command: [sh, /test-start.sh]
+    env_file: .env
+    environment:
+      APP_ENV: testing
+      DB_DATABASE: allimedia_audit_test
+      APP_DEBUG: "false"
+      AUDIT_FIXTURES_ENABLED: "false"
+      PUBLIC_AUDITS_ENABLED: "false"
+      BROWSER_WORKER_ENABLED: "false"
+      PDF_REPORTS_ENABLED: "false"
+    volumes:
+      - ${DEPLOY_TEST_WEB:?Připrav testovací web}:/var/www/html:ro
+      - ./docker/deployment-test/start.sh:/test-start.sh:ro
+    tmpfs:
+      - /var/www/html/storage:uid=1000,gid=1000,mode=0770
+      - /var/www/html/bootstrap/cache:uid=1000,gid=1000,mode=0770
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [frontend, backend]
+    healthcheck:
+      test: [CMD-SHELL, "SCRIPT_NAME=/ping SCRIPT_FILENAME=/ping REQUEST_METHOD=GET cgi-fcgi -bind -connect 127.0.0.1:9000 | grep -q pong"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+  nginx:
+    image: ${DEPLOY_NGINX_IMAGE:-nginxinc/nginx-unprivileged:1.28-alpine@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8}
+    volumes:
+      - ${DEPLOY_TEST_WEB}/public:/var/www/html/public:ro
+      - ${DEPLOY_TEST_WEB}/docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${DEPLOY_TEST_WEB}/private-secret.txt:/var/www/html/private-secret.txt:ro
+      - ${DEPLOY_TEST_WEB}/config:/var/www/html/config:ro
+    depends_on:
+      app: {condition: service_healthy}
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [frontend]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/healthz]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+  driver:
+    image: allimedia-audit-php:dev
+    user: "1000:1000"
+    working_dir: /var/www/html
+    volumes:
+      - ${DEPLOY_TEST_WEB}:/var/www/html:ro
+      - ./:/testsource:ro
+    networks: [frontend]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: [php, /testsource/tests/Integration/Deployment/run.php]
+networks:
+  frontend: {internal: true}
+  backend:
+    external: true
+    name: allimedia-web-audit_backend

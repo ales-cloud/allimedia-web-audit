@@ -1,0 +1,116 @@
+name: allimedia-crawler-tests
+
+x-worker: &worker
+  image: allimedia-audit-crawler:integration
+  build:
+    context: .
+    dockerfile: docker/crawler/Dockerfile
+    target: integration
+
+services:
+  fixtures:
+    build:
+      context: .
+      dockerfile: docker/crawler/Dockerfile
+      target: fixtures
+    read_only: true
+    tmpfs: [/tmp:size=8m]
+    networks:
+      simulated_public:
+        ipv4_address: 93.184.216.2
+        ipv6_address: 2001:4860:7::2
+      honeypot:
+        ipv4_address: 172.30.85.2
+        ipv6_address: fc00:85::2
+    healthcheck:
+      test: [CMD, python, -c, "import socket; socket.create_connection(('127.0.0.1', 80), 2).close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+
+  dns:
+    build:
+      context: .
+      dockerfile: docker/crawler/Dockerfile
+      target: fixtures
+    networks:
+      simulated_public:
+        ipv4_address: 93.184.216.3
+        ipv6_address: 2001:4860:7::3
+    read_only: true
+    tmpfs: [/tmp:size=8m]
+    mem_limit: 128m
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+
+  crawler:
+    <<: *worker
+    environment:
+      AUDIT_CRAWLER_ENABLED: "true"
+      CRAWLER_DNS_IP: 93.184.216.3
+      CRAWLER_CONNECT_TIMEOUT_MS: 500
+      CRAWLER_REQUEST_TIMEOUT_MS: 1000
+      CRAWLER_MAX_BODY_BYTES: 4096
+      CRAWLER_JOB_TIMEOUT_SECONDS: 10
+      CRAWLER_REQUESTS_PER_SERVER_MINUTE: 60
+    volumes:
+      - socket:/run/crawler
+      - ./tests/Fixtures/Crawler/resolv.conf:/etc/resolv.conf:ro
+    networks: [simulated_public, honeypot]
+    read_only: true
+    tmpfs: [/tmp:size=8m]
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, SETUID, SETGID, SETPCAP]
+    security_opt: [no-new-privileges:true]
+    init: true
+    mem_limit: 192m
+    cpus: 0.5
+    pids_limit: 32
+    depends_on:
+      fixtures: {condition: service_healthy}
+      dns: {condition: service_started}
+    healthcheck:
+      test: [CMD, setpriv, --reuid=1000, --regid=1000, --clear-groups, php, /worker/runtime/health.php]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  checks:
+    <<: *worker
+    profiles: [tools]
+    entrypoint: [php, /worker/tests/run.php]
+    user: "1000:1000"
+    volumes:
+      - socket:/run/crawler:ro
+    networks: [simulated_public, honeypot]
+    read_only: true
+    tmpfs: [/tmp:size=8m]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 192m
+    cpus: 0.5
+
+# Obě sítě jsou bez odchozího routování. Veřejný prefix je pouze lokální simulace.
+networks:
+  simulated_public:
+    internal: true
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 93.184.216.0/28
+        - subnet: 2001:4860:7::/64
+  honeypot:
+    internal: true
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 172.30.85.0/24
+        - subnet: fc00:85::/64
+
+volumes:
+  socket:

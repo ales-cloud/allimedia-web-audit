@@ -1,0 +1,135 @@
+name: allimedia-leads-tests
+services:
+  api:
+    image: allimedia-audit-php:dev
+    working_dir: /var/www/html
+    env_file: .env
+    environment:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      DB_DATABASE: allimedia_audit_test
+      CACHE_PREFIX: allimedia_phase9_tests
+      REDIS_PREFIX: allimedia_phase9_tests_
+      LEADS_INTEGRATION_ENABLED: "true"
+      LEADS_INTEGRATION_LEGAL_APPROVED: "true"
+      LEADS_LEDGER_REQUIRED: "true"
+      LEADS_LEDGER_PATH: /var/www/html/.artifacts/leads-test/source-ledger.json
+    volumes:
+      - ./:/var/www/html
+    networks: [laravel, api]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 384m
+    cpus: 0.5
+  tls:
+    image: nginxinc/nginx-unprivileged:1.28-alpine@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8
+    user: "1000:1000"
+    volumes:
+      - ./tests/Integration/Leads/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./.artifacts/leads-test:/cert:ro
+      - ./public:/var/www/html/public:ro
+    networks:
+      api:
+      transport:
+        ipv4_address: 31.22.9.10
+        aliases: [api.leads.test]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+  database:
+    image: mariadb@sha256:1b46b73d4b629022dfa29e6db3bb0d63b5df714fc3bfbe5057d63d76d8f6054b
+    environment:
+      MARIADB_DATABASE: leads_fixture
+      MARIADB_USER: leads_fixture
+      MARIADB_PASSWORD: fixture_only
+      MARIADB_ROOT_PASSWORD: fixture_root_only
+    volumes: [db:/var/lib/mysql]
+    networks: [wp]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 3s
+      retries: 20
+  wordpress:
+    image: wordpress@sha256:6d37018d26165824c0dfb5d612e205c70adf760fed9c614187d18091646c9e31
+    environment: &wp-env
+      WORDPRESS_DB_HOST: database
+      WORDPRESS_DB_NAME: leads_fixture
+      WORDPRESS_DB_USER: leads_fixture
+      WORDPRESS_DB_PASSWORD: fixture_only
+      WORDPRESS_DEBUG: "1"
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_ENVIRONMENT_TYPE', 'local');
+        define('WP_DEBUG_DISPLAY', false);
+        define('WP_DEBUG_LOG', true);
+        define('SCRIPT_DEBUG', true);
+        define('DISABLE_WP_CRON', true);
+        define('ALLIMEDIA_LEADS_ENABLE_SYNC', true);
+        define('ALLIMEDIA_LEADS_PRIVATE_DIR', '/privacy-ledger');
+        define('ALLIMEDIA_LEADS_API_URL', 'https://api.leads.test/api/integrations/leads/v1');
+        $$credentials = json_decode(file_get_contents('/tests/credentials.json'), true);
+        define('ALLIMEDIA_LEADS_IDENTITY', $$credentials['identity']);
+        define('ALLIMEDIA_LEADS_SECRET', $$credentials['secret']);
+    volumes: &wp-volumes
+      - site:/var/www/html
+      - ${LEADS_PLUGIN_SOURCE:?Zadejte absolutní cestu ke zdrojům Allimedia Leads}:/var/www/html/wp-content/plugins/allimedia-leads:ro
+      - ./tests/Integration/Leads/offline-wp.php:/var/www/html/wp-content/mu-plugins/phase9-offline.php:ro
+      - ./tests/Integration/Leads:/test-code:ro
+      - ./.artifacts/leads-test:/tests:ro
+      - ./tests/Integration/Leads/test-ca.ini:/usr/local/etc/php/conf.d/test-ca.ini:ro
+      - ledger:/privacy-ledger
+    networks: [wp, transport, ui]
+    ports: ["127.0.0.1:18089:80"]
+    depends_on:
+      database:
+        condition: service_healthy
+    mem_limit: 512m
+    cpus: 0.5
+    healthcheck:
+      test: [CMD-SHELL, "test -f /var/www/html/wp-config.php && test -f /var/www/html/wp-includes/version.php"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  cli:
+    image: wordpress@sha256:2b5e9d4d3e51909dca1aaa4732e9f5e5bf0377c2114dbd8ff39f060bff202586
+    entrypoint: [wp]
+    user: "33:33"
+    environment: *wp-env
+    volumes: *wp-volumes
+    networks: [wp, transport]
+    profiles: [tools]
+  seed:
+    extends: api
+    entrypoint: [php, tests/Integration/Leads/seed.php]
+    profiles: [tools]
+  ui:
+    image: mcr.microsoft.com/playwright:v1.58.2-noble@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
+    user: "1000:1000"
+    working_dir: /app
+    volumes: ["./:/app"]
+    environment:
+      HOME: /tmp
+      BASE_URL: http://wordpress
+    command: npx playwright test --config tests/Integration/Leads/playwright.config.mjs
+    networks: [ui]
+    profiles: [tools]
+    mem_limit: 1g
+    cpus: 1.0
+networks:
+  laravel:
+    external: true
+    name: allimedia-web-audit_backend
+  api:
+    internal: true
+  transport:
+    internal: true
+    ipam:
+      config: [{subnet: 31.22.9.0/24}]
+  wp:
+    internal: true
+  ui:
+    internal: true
+volumes:
+  db:
+  site:
+  ledger:

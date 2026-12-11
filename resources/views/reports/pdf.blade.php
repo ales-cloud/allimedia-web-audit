@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="cs"><head><meta charset="utf-8"><title>Allimedia Web Audit</title><style>
+@foreach($fonts as $font)
+@font-face{font-family:'{{ $font['family'] }}';font-style:normal;font-weight:{{ $font['weight'] }};font-display:block;src:url(data:font/woff2;base64,{{ $font['data'] }}) format('woff2');unicode-range:{{ $font['range'] }};}
+@endforeach
+:root{--brand:{{ $colors['brand'] }};--brand-dark:{{ $colors['brand-dark'] }};}
+*{box-sizing:border-box}body{font-family:Inter,sans-serif;font-size:12px;line-height:1.55;color:#27272a;margin:0}h1,h2,h3,h4{font-family:'Plus Jakarta Sans',sans-serif;break-after:avoid;line-height:1.3}h1{font-size:38px}h2{font-size:25px;border-bottom:4px solid var(--brand);padding-bottom:12px;margin:0 0 24px}h3{font-size:15px;margin:20px 0 8px}h4{font-size:12px}p{margin:8px 0;orphans:3;widows:3}a{color:#155e75;text-decoration:none}code{font-size:9px;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;font-size:10px}th,td{text-align:left;padding:9px 5px;border-bottom:1px solid #d4d4d8;vertical-align:top}thead{display:table-header-group}tr{break-inside:avoid}ul{padding-left:18px}li{margin:5px 0}img{max-width:100%;height:auto}.cover{min-height:220mm;padding-top:28mm}.cover img{width:230px}.cover h1{margin-top:35mm}.domain{font-size:25px}.muted{color:#52525b}.sheet{break-before:page;overflow-wrap:anywhere}.lead{font-size:15px;line-height:1.8}.kicker{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#52525b}.callout{border-left:5px solid var(--brand);padding:12px 18px;background:#fafafa;margin:20px 0}.score{font-size:48px;font-weight:700;font-family:'Plus Jakarta Sans',sans-serif;margin:15px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.metric{border-top:2px solid var(--brand);padding-top:10px}.evidence{border-bottom:1px solid #d4d4d8;padding:15px 0}.evidence h3{margin-top:0}.instance{padding:6px 0;break-inside:avoid}.instance p{margin:4px 0}#strengths .evidence{break-inside:avoid}.shot{max-height:150mm;object-fit:contain}.technical article{padding:12px 0;border-bottom:1px solid #d4d4d8}.technical h3{font-size:12px}.technical p{margin:3px 0}.technical{font-size:10px}.keep{break-inside:avoid}.url{overflow-wrap:anywhere}.status{font-weight:600}section,article,td{overflow-wrap:anywhere}.summary-text{white-space:pre-wrap}.footnote{font-size:9px;color:#52525b}
+</style></head><body>
+<header class="cover"><x-brand-logo embedded /><p class="kicker">Allimedia Web Audit</p><h1>Audit webu</h1><p class="domain">{{ $report->summary->host }}</p><p class="lead">{{ $variant === 'client' ? 'Klientský report' : 'Kompletní technická příloha' }}</p>
+<div class="callout"><p>{{ ($report->summary->completed_at ?? $report->summary->created_at)->timezone('Europe/Prague')->format('d. m. Y H:i') }}</p><p>{{ $report->summary->pages_processed }} zpracovaných URL · {{ implode(' · ', array_map(fn($p) => ['technical'=>'Zdraví webu','seo'=>'SEO','aeo'=>'AEO / GEO / LLMO'][$p], $packages)) }}</p><p>Pravidla {{ $report->summary->rules_version }} · Bodovací metodika {{ implode(', ', array_unique(array_column($scores, 'version'))) }} · Report {{ config('pdf_reports.version') }}</p></div>
+<p class="status">{{ $approved ? 'Odborně schválený klientský výstup' : 'PRACOVNÍ NÁHLED — čeká na odborné schválení' }}</p><p class="muted">{{ $report->summary->mode === 'fixture' ? 'Ukázková lokální data. Žádný skutečný web nebyl navštíven.' : 'Posouzení uloženého vzorku v čase měření.' }}</p></header>
+<main>
+@if($variant === 'client')
+    @include('reports.pdf-client')
+@else
+    @include('reports.pdf-technical')
+@endif
+</main></body></html>

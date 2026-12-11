@@ -1,0 +1,40 @@
+# Volitelný profil; veřejný crawler ani browserový audit nezapíná.
+services:
+  pdf:
+    extends:
+      file: compose.browser.yaml
+      service: browser
+    profiles: [pdf]
+    image: allimedia-audit-pdf:production
+    environment:
+      WORKER_ROLE: pdf
+    volumes:
+      - pdf_socket:/run/browser
+  app:
+    environment:
+      PDF_REPORTS_ENABLED: "true"
+    volumes:
+      - pdf_socket:/run/pdf:ro
+  pdf-queue:
+    extends:
+      file: compose.production.yaml
+      service: queue
+    profiles: [pdf]
+    environment:
+      PDF_REPORTS_ENABLED: "true"
+      PDF_QUEUE_CONSUMER: "true"
+    command: [php, artisan, queue:work, redis, --queue=reports, --sleep=1, --tries=1, --timeout=45, --max-time=3600, --max-jobs=100, --memory=192]
+    mem_limit: 256m
+    cpus: 0.25
+    pids_limit: 64
+    volumes:
+      - pdf_socket:/run/pdf:ro
+    healthcheck:
+      test: [CMD, php, artisan, app:pdf-health]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    stop_grace_period: 50s
+volumes:
+  pdf_socket:

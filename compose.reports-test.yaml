@@ -1,0 +1,108 @@
+# Izolované veřejné UI a Mailpit nad testovací DB. Žádný HTTP ani browser crawler.
+x-reports-app: &reports-app
+  image: allimedia-audit-php:dev
+  user: "1000:1000"
+  working_dir: /var/www/html
+  env_file: .env
+  environment:
+    APP_ENV: testing
+    APP_DEBUG: "false"
+    APP_URL: http://nginx:8080
+    DB_DATABASE: allimedia_audit_test
+    REDIS_DB: 15
+    REDIS_CACHE_DB: 15
+    REDIS_PREFIX: ${REPORTS_TEST_PREFIX:?Spust scripts/test-reports.sh}
+    HORIZON_PREFIX: "${REPORTS_TEST_PREFIX:?Spust scripts/test-reports.sh}horizon:"
+    CACHE_PREFIX: ${REPORTS_TEST_PREFIX:?Spust scripts/test-reports.sh}
+    REPORTS_TEST_PREFIX: ${REPORTS_TEST_PREFIX:?Spust scripts/test-reports.sh}
+    CACHE_STORE: redis
+    QUEUE_CONNECTION: redis
+    SESSION_DRIVER: redis
+    SESSION_COOKIE: allimedia_reports_e2e_session
+    MAIL_MAILER: smtp
+    MAIL_HOST: reports-mailpit
+    MAIL_PORT: 1025
+    MAIL_URL: ""
+    MAIL_USERNAME: ""
+    MAIL_PASSWORD: ""
+    AUDIT_FIXTURES_ENABLED: "true"
+    PUBLIC_AUDITS_ENABLED: "false"
+    AUDIT_CRAWLER_ENABLED: "false"
+    INTERNAL_AUDITS_ENABLED: "false"
+    BROWSER_WORKER_ENABLED: "false"
+  volumes: ["./:/var/www/html"]
+  networks: [application, frontend]
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  mem_limit: 512m
+  cpus: 1.0
+  pids_limit: 128
+
+services:
+  app:
+    <<: *reports-app
+    healthcheck:
+      test: [CMD-SHELL, "SCRIPT_NAME=/ping SCRIPT_FILENAME=/ping REQUEST_METHOD=GET cgi-fcgi -bind -connect 127.0.0.1:9000 | grep -q pong"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  queue:
+    <<: *reports-app
+    command: php artisan horizon
+    healthcheck:
+      test: [CMD, php, artisan, horizon:status]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  seed:
+    <<: *reports-app
+    profiles: [tools]
+    entrypoint: [php, tests/Integration/Reports/fixtures.php]
+  nginx:
+    image: nginxinc/nginx-unprivileged:1.28-alpine@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8
+    volumes:
+      - ./public:/var/www/html/public:ro
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [frontend]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/healthz]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+  reports-mailpit:
+    image: axllent/mailpit:v1.29@sha256:757f22b56c1da03570afdb3d259effe5091018008a81bbedc8158cee7e16fdbc
+    user: "1000:1000"
+    networks: [frontend]
+    healthcheck:
+      test: [CMD, /mailpit, readyz]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+  ui-tests:
+    image: mcr.microsoft.com/playwright:v1.58.2-noble@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
+    user: "1000:1000"
+    profiles: [test]
+    working_dir: /app
+    volumes: ["./:/app"]
+    environment:
+      BASE_URL: http://nginx:8080
+      REPORTS_E2E: "true"
+      HOME: /tmp
+    command: npx playwright test tests/browser/public-reports.spec.js
+    shm_size: 256mb
+    mem_limit: 1g
+    cpus: 1.0
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    networks: [frontend]
+
+networks:
+  application:
+    external: true
+    name: allimedia-web-audit_backend
+  frontend:
+    internal: true

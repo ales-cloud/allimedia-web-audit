@@ -1,0 +1,41 @@
+services:
+  browser:
+    extends:
+      file: compose.browser-test.yaml
+      service: browser
+    environment:
+      BROWSER_TEST_HOOKS: "1"
+  driver:
+    extends:
+      file: compose.browser-test.yaml
+      service: driver
+    environment:
+      REDIS_DB: 15
+      REDIS_CACHE_DB: 15
+      REDIS_PREFIX: ${BROWSER_TEST_PREFIX:?Spust přes scripts/test-browser-queue.sh}
+      CACHE_PREFIX: ${BROWSER_TEST_PREFIX:?Spust přes scripts/test-browser-queue.sh}
+      QUEUE_CONNECTION: redis
+    command: [php, tests/Integration/BrowserQueue/run.php]
+  consumer:
+    extends:
+      file: compose.browser-test.yaml
+      service: driver
+    environment:
+      REDIS_DB: 15
+      REDIS_CACHE_DB: 15
+      REDIS_PREFIX: ${BROWSER_TEST_PREFIX:?Spust přes scripts/test-browser-queue.sh}
+      CACHE_PREFIX: ${BROWSER_TEST_PREFIX:?Spust přes scripts/test-browser-queue.sh}
+      QUEUE_CONNECTION: redis
+      BROWSER_QUEUE_CONSUMER: "true"
+    command: [php, tests/Integration/BrowserQueue/worker.php]
+    mem_limit: 256m
+    cpus: 0.25
+    pids_limit: 64
+    init: true
+    stop_grace_period: 50s
+networks:
+  backend:
+    external: true
+    name: allimedia-web-audit_backend
+volumes:
+  browser_socket:

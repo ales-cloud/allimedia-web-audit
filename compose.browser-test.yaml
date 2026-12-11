@@ -1,0 +1,27 @@
+services:
+  browser:
+    extends:
+      file: compose.browser.yaml
+      service: browser
+    profiles: []
+  driver:
+    image: allimedia-audit-php:dev
+    user: "1000:1000"
+    working_dir: /var/www/html
+    env_file: .env
+    environment:
+      APP_ENV: testing
+      DB_DATABASE: allimedia_audit_test
+    volumes:
+      - ./:/var/www/html
+      - browser_socket:/run/browser:ro
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [backend]
+    command: [php, tests/Integration/Browser/run.php]
+networks:
+  backend:
+    external: true
+    name: allimedia-web-audit_backend
+volumes:
+  browser_socket:

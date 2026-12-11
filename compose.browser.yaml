@@ -1,0 +1,66 @@
+services:
+  browser:
+    profiles: [browser]
+    build:
+      context: .
+      dockerfile: docker/browser/Dockerfile
+    image: allimedia-audit-browser:dev
+    network_mode: none
+    user: "1000:1000"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./docker/browser/seccomp.json
+    mem_limit: 768m
+    cpus: 0.75
+    pids_limit: 256
+    shm_size: 128m
+    tmpfs:
+      - /tmp:size=134217728,mode=1777,nosuid,nodev
+    volumes:
+      - browser_socket:/run/browser
+    healthcheck:
+      test: [CMD, node, health.mjs]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+    stop_grace_period: 5s
+  app:
+    volumes:
+      - browser_socket:/run/browser:ro
+  queue:
+    volumes:
+      - browser_socket:/run/browser:ro
+  browser-queue:
+    profiles: [browser]
+    image: allimedia-audit-php:dev
+    user: "1000:1000"
+    working_dir: /var/www/html
+    env_file: .env
+    environment:
+      BROWSER_QUEUE_CONSUMER: "true"
+    command: [php, artisan, queue:work, redis, "--queue=browser-priority,browser", --sleep=1, --tries=40, --timeout=45, --max-time=3600, --max-jobs=100, --memory=192]
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    cpus: 0.25
+    pids_limit: 64
+    volumes:
+      - ./:/var/www/html
+      - browser_socket:/run/browser:ro
+      - crawler_socket:/run/crawler:ro
+    networks: [backend]
+    healthcheck:
+      test: [CMD, php, artisan, app:browser-health]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    stop_grace_period: 50s
+volumes:
+  browser_socket:
+  crawler_socket:

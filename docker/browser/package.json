@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "axe-core": "4.11.0",
+    "parse5": "8.0.1",
+    "playwright": "1.64.0"
+  }
+}

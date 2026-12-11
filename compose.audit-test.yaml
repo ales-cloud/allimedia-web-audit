@@ -1,0 +1,42 @@
+# Aplikační strana testu má DB a Redis, HTTP worker pouze oddělené testovací sítě.
+x-audit-app: &audit-app
+  image: allimedia-audit-php:dev
+  user: "1000:1000"
+  working_dir: /var/www/html
+  env_file: .env
+  environment:
+    APP_ENV: testing
+    DB_DATABASE: allimedia_audit_test
+    REDIS_DB: 15
+    REDIS_CACHE_DB: 15
+    REDIS_PREFIX: ${AUDIT_TEST_PREFIX:?Spust test přes scripts/test-audit.sh}
+    HORIZON_PREFIX: "${AUDIT_TEST_PREFIX:?Spust test přes scripts/test-audit.sh}horizon:"
+    CACHE_STORE: redis
+    QUEUE_CONNECTION: redis
+    AUDIT_CRAWLER_ENABLED: "true"
+    INTERNAL_AUDITS_ENABLED: "true"
+  volumes:
+    - ./:/var/www/html
+    - socket:/run/crawler:ro
+  networks: [application]
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  mem_limit: 512m
+  cpus: 1.0
+  pids_limit: 128
+
+services:
+  audit-app:
+    <<: *audit-app
+    profiles: [tools]
+    entrypoint: [php, tests/Integration/Audit/run.php]
+  audit-queue:
+    <<: *audit-app
+    command: php artisan horizon
+    depends_on:
+      crawler: {condition: service_healthy}
+
+networks:
+  application:
+    external: true
+    name: allimedia-web-audit_backend
